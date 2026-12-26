@@ -22,6 +22,10 @@ npm run dev
 npm test
 ```
 
+## 公開
+
+`main` に入ると、`.github/workflows/deploy.yml` がテストとビルドを行い、GitHub Pagesに公開します。初回だけ、リポジトリの Settings → Pages → Source を「GitHub Actions」にしてください。
+
 ## 技術スタック
 
 React / TypeScript / Vite / Tailwind CSS / shadcn/ui形式の部品 / React Router / MediaPipe Pose Landmarker
