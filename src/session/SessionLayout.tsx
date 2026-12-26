@@ -3,20 +3,20 @@ import { Outlet, useSearchParams } from 'react-router-dom'
 import { CameraPoseSource } from '@/pose/cameraSource'
 import type { Calibration } from '@/pose/classifier'
 import { DemoPoseSource } from '@/pose/demoSource'
-import { parsePoses, type PoseDefinition } from '@/pose/poses'
+import { parseActivities, type Activity } from '@/pose/activities'
 import type { PoseSource } from '@/pose/source'
 import type { PoseResult } from '@/types'
 
 interface SessionContextValue {
   isDemo: boolean
-  poses: PoseDefinition[]
+  activities: Activity[]
   source: PoseSource
   /** 準備が済むまではnull。端末には保存しない */
   calibration: Calibration | null
   setCalibration(value: Calibration | null): void
   results: PoseResult[] | null
   setResults(value: PoseResult[] | null): void
-  /** 選んだポーズなどを引き継いだURLを作る */
+  /** 選んだ遊びなどを引き継いだURLを作る */
   to(path: string): string
 }
 
@@ -26,11 +26,11 @@ const SessionContext = createContext<SessionContextValue | null>(null)
 export function SessionLayout() {
   const [params] = useSearchParams()
   const isDemo = params.get('mode') === 'demo'
-  const posesParam = params.get('poses')
+  const playParam = params.get('play')
   const search = params.toString()
 
   const source = useMemo<PoseSource>(() => (isDemo ? new DemoPoseSource() : new CameraPoseSource()), [isDemo])
-  const poses = useMemo(() => parsePoses(posesParam), [posesParam])
+  const activities = useMemo(() => parseActivities(playParam), [playParam])
   const [calibration, setCalibration] = useState<Calibration | null>(null)
   const [results, setResults] = useState<PoseResult[] | null>(null)
 
@@ -39,7 +39,7 @@ export function SessionLayout() {
   const to = (path: string) => (search ? `${path}?${search}` : path)
 
   return (
-    <SessionContext value={{ isDemo, poses, source, calibration, setCalibration, results, setResults, to }}>
+    <SessionContext value={{ isDemo, activities, source, calibration, setCalibration, results, setResults, to }}>
       <Outlet />
     </SessionContext>
   )

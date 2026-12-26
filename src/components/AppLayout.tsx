@@ -5,7 +5,7 @@ import { FlowerIcon } from './Flower'
 
 const LINKS = [
   { to: '/', label: 'ホーム', Icon: House },
-  { to: '/poses', label: 'ポーズ', Icon: Hand },
+  { to: '/poses', label: '動き', Icon: Hand },
   { to: '/garden', label: '花畑', Icon: CalendarDays },
   { to: '/settings', label: '設定', Icon: Settings },
 ]

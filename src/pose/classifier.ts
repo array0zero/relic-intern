@@ -31,10 +31,10 @@ const LEFT = { shoulder: 11, wrist: 15 }
 const RIGHT = { shoulder: 12, wrist: 16 }
 
 /** 手をひざに置いたときの、おおよその高さ */
-const REST_HEIGHT = -1.4
+export const REST_HEIGHT = -1.4
 const LOWEST_THRESHOLD = -0.6
 
-interface Arm {
+export interface Arm {
   /** 肩から手首までの高さ。上がプラス */
   height: number
   /** 肩から手首までの外側への距離。外側がプラス */

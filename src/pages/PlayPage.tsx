@@ -1,23 +1,25 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Navigate, useNavigate } from 'react-router-dom'
 import { CameraView } from '@/components/CameraView'
-import { FlowerIcon, Plant } from '@/components/Flower'
-import { PoseGuide } from '@/components/PoseGuide'
+import { PoseGuide } from '@/components/Figure'
+import { GardenStage } from '@/components/GardenStage'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
-import type { GameConfig, Phase } from '@/game/engine'
+import type { GameConfig, GameState } from '@/game/engine'
+import { SUNRISE_TIMES, WATERING_TIMES } from '@/game/tracker'
 import { useGame } from '@/game/useGame'
-import { playBloom, speak, stopSpeaking } from '@/lib/sound'
+import { playBloom, playStep, speak, stopSpeaking } from '@/lib/sound'
+import { isMotion, type Activity } from '@/pose/activities'
 import { describeCameraProblem } from '@/pose/cameraSource'
 import type { Calibration } from '@/pose/classifier'
 import { DemoPoseSource } from '@/pose/demoSource'
-import type { PoseDefinition } from '@/pose/poses'
 import { sessionRepository } from '@/repositories'
 import { useSession } from '@/session/SessionLayout'
 import { useSettings } from '@/session/settings'
 import type { PoseResult } from '@/types'
 
-const PRAISE = ['お見事です', 'きれいに咲きました', 'いい姿勢です', 'その調子です', 'すてきです']
+/** 進みがこの時間止まったら、お手本を出す */
+const IDLE_GUIDE_MS = 6000
 
 export function PlayPage() {
   const { calibration, to } = useSession()
@@ -26,37 +28,48 @@ export function PlayPage() {
   return <Game calibration={calibration} />
 }
 
-function headline(phase: Phase, pose: PoseDefinition, last: PoseResult | undefined, index: number) {
-  switch (phase) {
-    case 'ready': return '手をひざに置いて待ちましょう'
-    case 'rest': return '手をおろして、ひと休み'
-    case 'pose': return pose.instruction
-    default: return last?.achieved ? PRAISE[index % PRAISE.length] : 'つぼみがつきました'
+/** 画面の見出しと、その下の短い助言 */
+function describe(state: GameState, activities: Activity[]): { title: string; message: string } {
+  const activity = activities[state.index]
+  switch (state.phase) {
+    case 'ready': return { title: '手をひざに置いて待ちましょう', message: `はじめは「${activity.name}」です` }
+    case 'rest': return { title: '手をおろして、ひと休み', message: `つぎは「${activities[state.index + 1].name}」です` }
+    case 'active': return { title: activity.instruction, message: state.tracker.hint || activity.tip }
+    default:
+      return state.results.at(-1)?.achieved
+        ? { title: activity.done, message: 'お見事です' }
+        : { title: 'つぼみがつきました', message: '無理をせず、このまま進みましょう' }
   }
 }
 
+function remaining(activity: Activity, count: number): string | null {
+  const times = activity.id === 'sunrise' ? SUNRISE_TIMES : activity.id === 'watering' ? WATERING_TIMES : null
+  return times === null ? null : `あと${Math.max(0, times - count)}回`
+}
+
 function Game({ calibration }: { calibration: Calibration }) {
-  const { source, isDemo, poses, setResults, to } = useSession()
+  const { source, isDemo, activities, setResults, to } = useSession()
   const { settings } = useSettings()
   const navigate = useNavigate()
   const [confirming, setConfirming] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
-  const [demoPosing, setDemoPosing] = useState(false)
+  const [demoMoving, setDemoMoving] = useState(false)
   const startedAt = useRef(new Date().toISOString())
   const finished = useRef(false)
 
   const config = useMemo<GameConfig>(
     () => ({
-      poses: poses.map((pose) => pose.id),
+      activities: activities.map((activity) => activity.id),
+      calibration,
       holdMs: settings.holdSeconds * 1000,
       restMs: settings.restSeconds * 1000,
     }),
-    [poses, settings.holdSeconds, settings.restSeconds],
+    [activities, calibration, settings.holdSeconds, settings.restSeconds],
   )
-  const { state, reading, skip } = useGame(source, config, calibration, confirming || problem !== null)
-  const pose = poses[state.index]
-  const last = state.results.at(-1)
-  const title = headline(state.phase, pose, last, state.index)
+  const { state, skip } = useGame(source, config, confirming || problem !== null)
+  const activity = activities[state.index]
+  const active = state.phase === 'active'
+  const { title, message } = describe(state, activities)
 
   useEffect(() => {
     source.start().catch((error) => setProblem(describeCameraProblem(error)))
@@ -68,15 +81,18 @@ function Game({ calibration }: { calibration: Calibration }) {
 
   useEffect(() => {
     if (state.phase === 'finished') return
-    if (state.phase === 'bloom' && last?.achieved) playBloom(settings.volume)
+    if (state.phase === 'bloom' && state.results.at(-1)?.achieved) playBloom(settings.volume)
     speak(title, settings.volume)
   }, [state.phase, state.index])
 
   useEffect(() => {
-    const posing = demoPosing && state.phase === 'pose'
-    if (source instanceof DemoPoseSource) source.setPose(posing ? pose.id : 'rest')
-    if (demoPosing && state.phase !== 'pose') setDemoPosing(false)
-  }, [demoPosing, state.phase, pose, source])
+    if (active && state.tracker.count > 0) playStep(state.tracker.count, settings.volume)
+  }, [state.tracker.count])
+
+  useEffect(() => {
+    if (source instanceof DemoPoseSource) source.setPose(demoMoving && active ? activity.id : 'rest')
+    if (demoMoving && !active) setDemoMoving(false)
+  }, [demoMoving, active, activity, source])
 
   const finish = async (results: PoseResult[]) => {
     if (finished.current) return
@@ -113,79 +129,67 @@ function Game({ calibration }: { calibration: Calibration }) {
     )
   }
 
-  const guidePose = state.phase === 'pose' ? pose.id : 'rest'
-  const seconds = Math.min(settings.holdSeconds, state.holdMs / 1000)
-  const message =
-    state.phase === 'pose'
-      ? reading.status === 'match' ? 'そのまま、そのまま' : reading.hint
-      : state.phase === 'rest' ? `つぎは「${poses[state.index + 1].name}」です`
-      : state.phase === 'bloom' ? (last?.achieved ? `${pose.flowerName}が咲きました` : '無理をせず、このまま進みましょう')
-      : 'まもなく始まります'
+  // お手本は、始まる前と、進みが止まったときだけ出す。
+  const upcoming = state.phase === 'ready' ? activity : state.phase === 'rest' ? activities[state.index + 1] : null
+  const guide = upcoming ?? (active && state.idleMs > IDLE_GUIDE_MS ? activity : null)
+  // ふだんは自分の映像を出さず、体が映っていないときだけ見せる。
+  const lost = active && !isDemo && (state.tracker.status === 'absent' || state.tracker.status === 'unclear')
+  const left = active && isMotion(activity.id) ? remaining(activity, state.tracker.count) : null
 
   return (
-    <div className="mx-auto flex min-h-dvh max-w-[1500px] flex-col gap-3 px-3 py-3 md:px-6">
-      <header className="flex items-center justify-between gap-3">
-        <p className="font-bold">{state.index + 1}／{poses.length}</p>
-        <div className="flex gap-2">
-          <Button variant="secondary" onClick={skip} disabled={state.phase !== 'pose'}>つぎへ</Button>
-          <Button variant="outline" onClick={() => setConfirming(true)}>やめる</Button>
+    <main className="relative h-dvh min-h-[560px] overflow-hidden">
+      <GardenStage state={state} activities={activities} source={source} calibration={calibration} />
+
+      <div className="absolute inset-x-0 top-0 flex flex-col gap-2 p-2 md:p-4">
+        <div className="flex items-center justify-between gap-2">
+          <p className="rounded-xl bg-background px-3 py-1 font-bold whitespace-nowrap">
+            {state.index + 1}／{activities.length}
+            {isDemo && <span className="ml-2 max-sm:hidden">お試し中</span>}
+          </p>
+          <div className="flex gap-2">
+            <Button variant="secondary" onClick={skip} disabled={!active} className="max-sm:px-3 max-sm:text-base disabled:opacity-100 disabled:text-[#8b9a8c]">つぎへ</Button>
+            <Button variant="outline" className="max-sm:px-3 max-sm:text-base" onClick={() => setConfirming(true)}>やめる</Button>
+          </div>
         </div>
-      </header>
-
-      <main className="flex flex-1 flex-col gap-3">
-        <h1
-          className="flex min-h-[2.7em] items-center justify-center text-center text-[32px] md:min-h-[1.5em] md:text-[48px] xl:text-[60px]"
-          aria-live="assertive"
-        >
-          {title}
-        </h1>
-
-        <div className="grid flex-1 grid-cols-2 items-center gap-3 md:gap-6">
-          <section aria-label="お手本" className="flex h-full max-h-[56dvh] flex-col items-center justify-center rounded-3xl bg-secondary p-2 md:p-4">
-            {state.phase === 'bloom' && last ? (
-              last.achieved ? (
-                <FlowerIcon key={state.index} poseId={last.poseId} className="min-h-0 w-full flex-1 animate-bloom" />
-              ) : (
-                <svg viewBox="-60 -130 120 135" className="min-h-0 w-full flex-1" aria-hidden="true">
-                  <Plant poseId={last.poseId} achieved={false} />
-                </svg>
-              )
-            ) : (
-              <PoseGuide pose={guidePose} className="min-h-0 w-full flex-1" />
-            )}
-            <p className="text-center font-bold md:text-xl">{state.phase === 'pose' ? pose.tip : ' '}</p>
-          </section>
-          <CameraView
-            className="mx-auto max-h-[56dvh] w-full max-w-[calc(56dvh*1.78)]"
-            demoPose={demoPosing ? pose.id : 'rest'}
-          />
-        </div>
-
-        <section className="grid gap-2">
-          <p role="status" className="min-h-[1.6em] text-center text-2xl font-bold md:text-[34px] md:leading-snug">
+        <section className="mx-auto w-full max-w-[1000px] rounded-3xl bg-background px-3 py-3 text-center min-[1360px]:-mt-[76px] min-[1360px]:w-[49%]">
+          <h1 className="text-[32px] md:text-[48px]" aria-live="assertive">{title}</h1>
+          <p role="status" className="text-lg font-bold md:text-[30px] md:leading-snug">
             {message}
+            {left && <span className="ml-4 inline-block text-primary">{left}</span>}
           </p>
           <div
             role="progressbar"
-            aria-label="ポーズを続けた時間"
+            aria-label="進み具合"
             aria-valuemin={0}
-            aria-valuemax={settings.holdSeconds}
-            aria-valuenow={Number(seconds.toFixed(1))}
-            className={`h-9 overflow-hidden rounded-full border-2 border-input bg-card ${state.phase === 'pose' ? '' : 'invisible'}`}
+            aria-valuemax={100}
+            aria-valuenow={Math.round(state.tracker.progress * 100)}
+            className={`mt-2 h-5 overflow-hidden rounded-full border-2 border-input bg-card ${active ? '' : 'invisible'}`}
           >
-            <div className="h-full bg-primary" style={{ width: `${(state.holdMs / config.holdMs) * 100}%` }} />
+            <div className="h-full bg-primary" style={{ width: `${state.tracker.progress * 100}%` }} />
           </div>
-          {isDemo && (
-            <Button
-              className="mx-auto w-full max-w-md"
-              disabled={state.phase !== 'pose' || demoPosing}
-              onClick={() => setDemoPosing(true)}
-            >
-              ポーズをとる
-            </Button>
-          )}
         </section>
-      </main>
+      </div>
+
+      {guide && (
+        <section aria-label="お手本" className="absolute bottom-3 left-3 w-[36vw] max-w-[270px] rounded-3xl bg-background p-2 text-center">
+          <PoseGuide key={guide.id} pose={guide.id} className="h-[17dvh] w-full md:h-[27dvh]" />
+          <p className="font-bold">お手本</p>
+        </section>
+      )}
+      {lost && (
+        <div className="absolute right-3 bottom-3 w-[36vw] max-w-[340px]">
+          <CameraView className="w-full border-4 border-background" />
+        </div>
+      )}
+      {isDemo && (
+        <Button
+          className="absolute right-3 bottom-3 max-w-[45vw] shadow-lg md:min-w-[260px]"
+          disabled={!active || demoMoving}
+          onClick={() => setDemoMoving(true)}
+        >
+          {demoMoving ? '動いています' : '動いてみる'}
+        </Button>
+      )}
 
       <Dialog open={confirming} onOpenChange={setConfirming}>
         <DialogContent>
@@ -197,6 +201,6 @@ function Game({ calibration }: { calibration: Calibration }) {
           </div>
         </DialogContent>
       </Dialog>
-    </div>
+    </main>
   )
 }

@@ -24,7 +24,7 @@ export function SettingsPage() {
           </Button>
         </SliderSetting>
         <SliderSetting
-          title="ポーズを続ける時間" value={settings.holdSeconds} min={1} max={5} step={1}
+          title="止まるポーズの長さ" value={settings.holdSeconds} min={1} max={5} step={1}
           text={`${settings.holdSeconds}秒`}
           onChange={(holdSeconds) => update({ holdSeconds })}
         />

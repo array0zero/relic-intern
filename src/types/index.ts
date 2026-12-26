@@ -1,9 +1,12 @@
 export type PoseId = 'both_up' | 'right_up' | 'left_up' | 'side_open' | 'hands_together'
+export type MotionId = 'sunrise' | 'watering' | 'wave'
+export type ActivityId = PoseId | MotionId
 
 /** テーブル pose_results に対応 */
 export interface PoseResult {
-  poseId: PoseId
+  poseId: ActivityId
   achieved: boolean
+  /** 止まるポーズを続けた時間。動く遊びでは0 */
   holdMs: number
 }
 

@@ -27,7 +27,7 @@ export function HomePage() {
       </section>
 
       <section className="flex flex-col items-center gap-5 text-center">
-        <h1 className="text-[1.75rem] md:text-[2.4rem]">座ったまま、ポーズで花を咲かせましょう</h1>
+        <h1 className="text-[1.75rem] md:text-[2.4rem]">座ったまま、体を動かして庭を育てましょう</h1>
         <Button asChild size="lg" className="w-full max-w-md">
           <Link to="/prepare"><Play aria-hidden="true" />はじめる</Link>
         </Button>

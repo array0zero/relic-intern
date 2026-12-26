@@ -1,4 +1,4 @@
-import type { PoseId } from '@/types'
+import type { ActivityId } from '@/types'
 import { cn } from '@/lib/utils'
 import { Plant } from './Flower'
 
@@ -19,7 +19,7 @@ function place(index: number) {
 }
 
 interface GardenSceneProps {
-  flowers: { poseId: PoseId; achieved: boolean }[]
+  flowers: { poseId: ActivityId; achieved: boolean }[]
   className?: string
 }
 

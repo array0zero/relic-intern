@@ -1,13 +1,17 @@
-import { FrameEmitter, type DemoPose, type PoseSource } from './source'
-import { syntheticFrame } from './synthetic'
+import { FrameEmitter, type PoseSource } from './source'
+import { syntheticFrame, type DemoPose } from './synthetic'
 
 export class DemoPoseSource extends FrameEmitter implements PoseSource {
   private pose: DemoPose = 'rest'
+  private since = 0
   private timer: number | undefined
 
   async start() {
     this.stop()
-    this.timer = window.setInterval(() => this.emit(syntheticFrame(this.pose, performance.now())), 66)
+    this.timer = window.setInterval(() => {
+      const now = performance.now()
+      this.emit({ ...syntheticFrame(this.pose, now - this.since), time: now })
+    }, 50)
   }
 
   stop() {
@@ -17,6 +21,7 @@ export class DemoPoseSource extends FrameEmitter implements PoseSource {
 
   setPose(pose: DemoPose) {
     this.pose = pose
+    this.since = performance.now()
   }
 
   getStream() {
