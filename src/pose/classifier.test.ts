@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_CALIBRATION, raiseThreshold, readPose } from './classifier'
-import { POSES } from './poses'
+import { POSES } from './activities'
 import { syntheticFrame } from './synthetic'
 
 const ids = POSES.map((pose) => pose.id)

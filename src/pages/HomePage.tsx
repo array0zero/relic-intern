@@ -1,4 +1,4 @@
-import { Play } from 'lucide-react'
+import { Play, Shapes } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { GardenScene } from '@/components/GardenScene'
 import { Button } from '@/components/ui/button'
@@ -27,9 +27,12 @@ export function HomePage() {
       </section>
 
       <section className="flex flex-col items-center gap-5 text-center">
-        <h1 className="text-[1.75rem] md:text-[2.4rem]">座ったまま、ポーズで花を咲かせましょう</h1>
+        <h1 className="text-[1.75rem] md:text-[2.4rem]">座ったまま、体を動かして庭を育てましょう</h1>
         <Button asChild size="lg" className="w-full max-w-md">
           <Link to="/prepare"><Play aria-hidden="true" />はじめる</Link>
+        </Button>
+        <Button asChild variant="secondary" className="w-full max-w-md">
+          <Link to="/games"><Shapes aria-hidden="true" />その人に合わせて作る・選ぶ</Link>
         </Button>
         <Button asChild variant="outline" className="w-full max-w-md">
           <Link to="/prepare?mode=demo">カメラなしで試す</Link>

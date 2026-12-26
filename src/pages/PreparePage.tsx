@@ -2,12 +2,14 @@ import { ArrowRight, Camera, Check } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { CameraView } from '@/components/CameraView'
-import { PoseGuide } from '@/components/PoseGuide'
+import { PoseGuide } from '@/components/Figure'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { speak, stopSpeaking } from '@/lib/sound'
 import { describeCameraProblem } from '@/pose/cameraSource'
 import { DEFAULT_CALIBRATION, measure, type Calibration } from '@/pose/classifier'
+import { sidesOf } from '@/game/tracker'
+import { HAND_NAMES } from '@/pose/activities'
 import { useSession } from '@/session/SessionLayout'
 import { useSettings } from '@/session/settings'
 
@@ -22,7 +24,7 @@ const SAFETY = [
 ]
 
 export function PreparePage() {
-  const { isDemo, source, setCalibration, setResults, to } = useSession()
+  const { isDemo, plan, source, setCalibration, setResults, to } = useSession()
   const [step, setStep] = useState<Step>('safety')
   const navigate = useNavigate()
 
@@ -30,8 +32,9 @@ export function PreparePage() {
   useEffect(() => {
     setCalibration(null)
     setResults(null)
+    setStep('safety')
     return stopSpeaking
-  }, [])
+  }, [isDemo])
 
   const play = (calibration: Calibration) => {
     setCalibration(calibration)
@@ -46,8 +49,11 @@ export function PreparePage() {
   return (
     <div className="mx-auto flex min-h-dvh max-w-[1100px] flex-col px-4 py-5 md:px-8">
       <div className="mb-5 flex items-center justify-between gap-3">
-        <p className="font-bold">{isDemo ? '準備' : `準備 ${STEPS.indexOf(step) + 1}／${STEPS.length}`}</p>
-        <Button asChild variant="outline"><Link to="/">やめる</Link></Button>
+        <p className="min-w-0 font-bold break-words">
+          {plan.name && <span className="mr-3 text-lg">{plan.name}</span>}
+          <span className="inline-block">{isDemo ? '準備' : `準備 ${STEPS.indexOf(step) + 1}／${STEPS.length}`}</span>
+        </p>
+        <Button asChild variant="outline" className="shrink-0"><Link to={plan.gameId ? '/games' : '/'}>やめる</Link></Button>
       </div>
       <main className="flex flex-1 flex-col justify-center">
         {step === 'safety' && <SafetyStep onNext={afterSafety} />}
@@ -80,7 +86,9 @@ function SafetyStep({ onNext }: { onNext(): void }) {
 }
 
 function CameraStep({ onNext }: { onNext(): void }) {
-  const { source } = useSession()
+  const { source, to } = useSession()
+  const link = to('/prepare')
+  const demoLink = `${link}${link.includes('?') ? '&' : '?'}mode=demo`
   const [loading, setLoading] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
 
@@ -110,7 +118,7 @@ function CameraStep({ onNext }: { onNext(): void }) {
       </Button>
       {problem && (
         <Button asChild variant="outline" className="mt-4 w-full">
-          <Link to="/prepare?mode=demo" reloadDocument>カメラなしで試す</Link>
+          <Link to={demoLink}>カメラなしで試す</Link>
         </Button>
       )}
     </Card>
@@ -152,8 +160,11 @@ function PositionStep({ onNext }: { onNext(): void }) {
 }
 
 function RangeStep({ onDone }: { onDone(calibration: Calibration): void }) {
-  const { source } = useSession()
+  const { source, plan } = useSession()
   const { settings } = useSettings()
+  const { hand } = plan
+  const pose = hand === 'both' ? 'both_up' : hand === 'right' ? 'right_up' : 'left_up'
+  const handName = HAND_NAMES[hand]
   const [progress, setProgress] = useState<number | null>(null)
   const [retry, setRetry] = useState(false)
   const measuring = progress !== null
@@ -162,7 +173,7 @@ function RangeStep({ onDone }: { onDone(calibration: Calibration): void }) {
 
   useEffect(() => {
     if (!measuring) return
-    speak('できるところまで、両手を上にあげましょう', settings.volume)
+    speak(`できるところまで、${handName}を上にあげましょう`, settings.volume)
     // 一瞬の認識の乱れを拾わないよう、上位の値から少し下がったところを採用する。
     const heights = { left: [] as number[], right: [] as number[] }
     const unsubscribe = source.subscribe((frame) => {
@@ -180,12 +191,14 @@ function RangeStep({ onDone }: { onDone(calibration: Calibration): void }) {
       }
       window.clearInterval(timer)
       const high = (values: number[]) => values.sort((a, b) => b - a)[Math.floor(values.length * 0.15)]
-      if (heights.left.length < 10 || heights.right.length < 10) {
+      if (sidesOf(hand).some((side) => heights[side].length < 10)) {
         setRetry(true)
         setProgress(null)
         return
       }
-      onDoneRef.current({ left: Math.min(high(heights.left), 1.6), right: Math.min(high(heights.right), 1.6) })
+      const calibration = { ...DEFAULT_CALIBRATION }
+      for (const side of sidesOf(hand)) calibration[side] = Math.min(high(heights[side]), 1.6)
+      onDoneRef.current(calibration)
     }, 100)
     return () => {
       unsubscribe()
@@ -194,12 +207,12 @@ function RangeStep({ onDone }: { onDone(calibration: Calibration): void }) {
   }, [measuring, source])
 
   return (
-    <CameraStepLayout title="できるところまで、両手をあげましょう">
-      <PoseGuide pose="both_up" className="mx-auto h-32 md:h-44" />
+    <CameraStepLayout title={`できるところまで、${handName}をあげましょう`}>
+      <PoseGuide pose={pose} className="mx-auto h-32 md:h-44" />
       <p className="text-lg">上がる高さに合わせて、ゲームを調整します。無理に上げなくて大丈夫です。</p>
       {retry && !measuring && (
         <p role="alert" className="rounded-2xl bg-[#fff3e6] p-4 font-bold">
-          手がよく見えませんでした。両手が映る位置で、もう一度測りましょう。
+          手がよく見えませんでした。{handName}が映る位置で、もう一度測りましょう。
         </p>
       )}
       {measuring ? (

@@ -1,26 +1,21 @@
 import { useEffect, useRef, useState } from 'react'
 import { cn } from '@/lib/utils'
-import type { DemoPose } from '@/pose/source'
 import { useSession } from '@/session/SessionLayout'
-import { PoseGuide } from './PoseGuide'
 
 const ARM_LINES = [[12, 11], [11, 13], [13, 15], [12, 14], [14, 16]]
 
 interface CameraViewProps {
   className?: string
-  /** お試しモードで、カメラの代わりに見せる姿勢 */
-  demoPose?: DemoPose
 }
 
 /** 鏡のように反転した映像に、腕の線を重ねる。映像はどこにも送らない。 */
-export function CameraView({ className, demoPose = 'rest' }: CameraViewProps) {
-  const { source, isDemo } = useSession()
+export function CameraView({ className }: CameraViewProps) {
+  const { source } = useSession()
   const videoRef = useRef<HTMLVideoElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const [aspect, setAspect] = useState(4 / 3)
 
   useEffect(() => {
-    if (isDemo) return
     return source.subscribe((frame) => {
       const video = videoRef.current
       const canvas = canvasRef.current
@@ -62,24 +57,17 @@ export function CameraView({ className, demoPose = 'rest' }: CameraViewProps) {
         g.stroke()
       }
     })
-  }, [source, isDemo])
+  }, [source])
 
   return (
     <div
       className={cn('relative overflow-hidden rounded-3xl bg-[#3b2f2a]', className)}
       style={{ aspectRatio: aspect }}
     >
-      {isDemo ? (
-        <div className="absolute inset-0 bg-secondary p-2">
-          <PoseGuide pose={demoPose} className="h-full w-full" />
-          <p className="absolute top-1 left-2 rounded-lg bg-card px-2 text-[0.8rem] font-bold">お試し中</p>
-        </div>
-      ) : (
-        <div className="absolute inset-0 -scale-x-100">
-          <video ref={videoRef} muted playsInline aria-label="カメラの映像" className="h-full w-full object-cover" />
-          <canvas ref={canvasRef} className="absolute inset-0 h-full w-full" />
-        </div>
-      )}
+      <div className="absolute inset-0 -scale-x-100">
+        <video ref={videoRef} muted playsInline aria-label="カメラの映像" className="h-full w-full object-cover" />
+        <canvas ref={canvasRef} className="absolute inset-0 h-full w-full" />
+      </div>
     </div>
   )
 }

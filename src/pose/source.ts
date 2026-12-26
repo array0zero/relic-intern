@@ -1,4 +1,3 @@
-import type { PoseId } from '@/types'
 import type { PoseFrame } from './classifier'
 
 export type FrameListener = (frame: PoseFrame) => void
@@ -26,5 +25,3 @@ export class FrameEmitter {
     this.listeners.forEach((listener) => listener(frame))
   }
 }
-
-export type DemoPose = PoseId | 'rest'
