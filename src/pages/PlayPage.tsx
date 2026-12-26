@@ -6,7 +6,6 @@ import { GardenStage } from '@/components/GardenStage'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import type { GameConfig, GameState } from '@/game/engine'
-import { SUNRISE_TIMES, WATERING_TIMES } from '@/game/tracker'
 import { useGame } from '@/game/useGame'
 import { playBloom, playStep, speak, stopSpeaking } from '@/lib/sound'
 import { isMotion, type Activity } from '@/pose/activities'
@@ -42,14 +41,11 @@ function describe(state: GameState, activities: Activity[]): { title: string; me
   }
 }
 
-function remaining(activity: Activity, count: number): string | null {
-  const times = activity.id === 'sunrise' ? SUNRISE_TIMES : activity.id === 'watering' ? WATERING_TIMES : null
-  return times === null ? null : `あと${Math.max(0, times - count)}回`
-}
-
 function Game({ calibration }: { calibration: Calibration }) {
-  const { source, isDemo, activities, setResults, to } = useSession()
+  const { source, isDemo, plan, setResults, to } = useSession()
   const { settings } = useSettings()
+  const { activities, hand } = plan
+  const restSeconds = plan.restSeconds ?? settings.restSeconds
   const navigate = useNavigate()
   const [confirming, setConfirming] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
@@ -59,12 +55,12 @@ function Game({ calibration }: { calibration: Calibration }) {
 
   const config = useMemo<GameConfig>(
     () => ({
-      activities: activities.map((activity) => activity.id),
+      items: plan.items,
+      hand: plan.hand,
       calibration,
-      holdMs: settings.holdSeconds * 1000,
-      restMs: settings.restSeconds * 1000,
+      restMs: restSeconds * 1000,
     }),
-    [activities, calibration, settings.holdSeconds, settings.restSeconds],
+    [plan, calibration, restSeconds],
   )
   const { state, skip } = useGame(source, config, confirming || problem !== null)
   const activity = activities[state.index]
@@ -90,7 +86,7 @@ function Game({ calibration }: { calibration: Calibration }) {
   }, [state.tracker.count])
 
   useEffect(() => {
-    if (source instanceof DemoPoseSource) source.setPose(demoMoving && active ? activity.id : 'rest')
+    if (source instanceof DemoPoseSource) source.setPose(demoMoving && active ? activity.id : 'rest', hand)
     if (demoMoving && !active) setDemoMoving(false)
   }, [demoMoving, active, activity, source])
 
@@ -98,7 +94,7 @@ function Game({ calibration }: { calibration: Calibration }) {
     if (finished.current) return
     finished.current = true
     if (results.length === 0) {
-      navigate('/')
+      navigate(plan.gameId ? '/games' : '/')
       return
     }
     if (!isDemo) {
@@ -106,6 +102,7 @@ function Game({ calibration }: { calibration: Calibration }) {
         .save({
           id: crypto.randomUUID(),
           userId: null,
+          gameId: plan.gameId ?? undefined,
           startedAt: startedAt.current,
           finishedAt: new Date().toISOString(),
           results,
@@ -134,11 +131,11 @@ function Game({ calibration }: { calibration: Calibration }) {
   const guide = upcoming ?? (active && state.idleMs > IDLE_GUIDE_MS ? activity : null)
   // ふだんは自分の映像を出さず、体が映っていないときだけ見せる。
   const lost = active && !isDemo && (state.tracker.status === 'absent' || state.tracker.status === 'unclear')
-  const left = active && isMotion(activity.id) ? remaining(activity, state.tracker.count) : null
+  const left = active && isMotion(activity.id) ? `あと${Math.max(0, plan.items[state.index].amount - state.tracker.count)}回` : null
 
   return (
     <main className="relative h-dvh min-h-[560px] overflow-hidden">
-      <GardenStage state={state} activities={activities} source={source} calibration={calibration} />
+      <GardenStage state={state} plan={plan} source={source} calibration={calibration} />
 
       <div className="absolute inset-x-0 top-0 flex flex-col gap-2 p-2 md:p-4">
         <div className="flex items-center justify-between gap-2">
@@ -172,7 +169,7 @@ function Game({ calibration }: { calibration: Calibration }) {
 
       {guide && (
         <section aria-label="お手本" className="absolute bottom-3 left-3 w-[36vw] max-w-[270px] rounded-3xl bg-background p-2 text-center">
-          <PoseGuide key={guide.id} pose={guide.id} className="h-[17dvh] w-full md:h-[27dvh]" />
+          <PoseGuide key={guide.id} pose={guide.id} hand={hand} className="h-[17dvh] w-full md:h-[27dvh]" />
           <p className="font-bold">お手本</p>
         </section>
       )}

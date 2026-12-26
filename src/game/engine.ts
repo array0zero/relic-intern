@@ -1,14 +1,16 @@
 import { isMotion } from '@/pose/activities'
 import type { Calibration, PoseFrame } from '@/pose/classifier'
-import type { ActivityId, PoseResult } from '@/types'
+import type { GameItem, Hand, PoseResult } from '@/types'
+import { secondsPerTime } from './plan'
 import { initialTracker, track, type Tracker } from './tracker'
 
 export type Phase = 'ready' | 'active' | 'bloom' | 'rest' | 'finished'
 
 export interface GameConfig {
-  activities: ActivityId[]
+  /** くり返しを展開した、遊ぶ順番 */
+  items: GameItem[]
+  hand: Hand
   calibration: Calibration
-  holdMs: number
   restMs: number
 }
 
@@ -28,7 +30,7 @@ export interface GameState {
 export const READY_MS = 5000
 export const BLOOM_MS = 3000
 /** この時間で終わらなくても、つぼみをつけて次へ進む */
-export const POSE_LIMIT_MS = 25000
+export const POSE_LIMIT_MS = 23000
 export const MOTION_LIMIT_MS = 60000
 
 export const initialState: GameState = {
@@ -41,7 +43,7 @@ function enter(state: GameState, phase: Phase, index = state.index): GameState {
 
 function complete(state: GameState, config: GameConfig, achieved: boolean): GameState {
   const result: PoseResult = {
-    poseId: config.activities[state.index],
+    poseId: config.items[state.index].activityId,
     achieved,
     holdMs: Math.round(state.tracker.holdMs),
   }
@@ -60,11 +62,13 @@ export function step(state: GameState, dt: number, frame: PoseFrame | null, conf
 
     case 'bloom':
       if (phaseMs < BLOOM_MS) return { ...state, phaseMs }
-      return enter(state, state.index + 1 < config.activities.length ? 'rest' : 'finished')
+      return enter(state, state.index + 1 < config.items.length ? 'rest' : 'finished')
 
     case 'active': {
-      const id = config.activities[state.index]
-      const tracker = track(id, state.tracker, dt, { frame, calibration: config.calibration, holdMs: config.holdMs })
+      const { activityId: id, amount } = config.items[state.index]
+      const tracker = track(id, state.tracker, dt, {
+        frame, amount, calibration: config.calibration, hand: config.hand,
+      })
       const next: GameState = {
         ...state,
         tracker,
@@ -73,7 +77,9 @@ export function step(state: GameState, dt: number, frame: PoseFrame | null, conf
         phaseMs: tracker.status === 'absent' ? state.phaseMs : phaseMs,
       }
       if (tracker.progress >= 1) return complete(next, config, true)
-      const limit = isMotion(id) ? MOTION_LIMIT_MS : POSE_LIMIT_MS
+      const limit = isMotion(id)
+        ? Math.max(MOTION_LIMIT_MS, amount * secondsPerTime(id) * 3000)
+        : POSE_LIMIT_MS + amount * 1000
       return next.phaseMs >= limit ? complete(next, config, false) : next
     }
 

@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button'
 import { useSession } from '@/session/SessionLayout'
 
 export function ResultPage() {
-  const { results, isDemo, to } = useSession()
+  const { results, isDemo, plan, to } = useSession()
   const navigate = useNavigate()
   if (!results) return <Navigate to="/" replace />
 
@@ -23,9 +23,9 @@ export function ResultPage() {
       </p>
       {isDemo && <p className="text-muted-foreground">お試しのため、花畑カレンダーには残しません。</p>}
       <div className="grid gap-3 md:grid-cols-3">
-        <Button className="md:order-2" onClick={() => navigate(to('/prepare'))}>つぎの人へ</Button>
+        <Button className="md:order-2" onClick={() => navigate(plan.gameId ? '/games' : to('/prepare'))}>つぎの人へ</Button>
         <Button className="md:order-1" variant="secondary" onClick={() => navigate(to('/play'))}>同じ人でもう一度</Button>
-        <Button className="md:order-3" variant="outline" onClick={() => navigate('/')}>おわる</Button>
+        <Button className="md:order-3" variant="outline" onClick={() => navigate(plan.gameId ? '/games' : '/')}>おわる</Button>
       </div>
     </main>
   )

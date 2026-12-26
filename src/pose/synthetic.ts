@@ -1,4 +1,4 @@
-import type { ActivityId, PoseId } from '@/types'
+import type { ActivityId, Hand, PoseId } from '@/types'
 import type { Point, PoseFrame } from './classifier'
 
 const ASPECT = 4 / 3
@@ -38,30 +38,38 @@ function upAndDown(time: number, period: number): number {
   return Math.min(1, wave * 1.15)
 }
 
-function armsAt(pose: DemoPose, time: number): Arms {
+function armsAt(pose: DemoPose, time: number, hand: Hand): Arms {
+  const using = (right: ArmPosition, left: ArmPosition): Arms => ({
+    left: hand === 'right' ? REST : left,
+    right: hand === 'left' ? REST : right,
+  })
   switch (pose) {
     case 'rest': return { left: REST, right: REST }
     case 'sunrise': {
       const arm = raised(upAndDown(time, 4400))
-      return { left: arm, right: arm }
+      return using(arm, arm)
     }
     case 'watering': {
       const period = 2400
       const arm = raised(upAndDown(time % period, period))
+      if (hand !== 'both') return using(arm, arm)
       return Math.floor(time / period) % 2 === 0 ? { left: REST, right: arm } : { left: arm, right: REST }
     }
-    case 'wave': return { left: REST, right: [0.45 + 0.4 * Math.sin((2 * Math.PI * time) / 1600), 0.75] }
+    case 'wave': {
+      const arm: ArmPosition = [0.45 + 0.4 * Math.sin((2 * Math.PI * time) / 1600), 0.75]
+      return hand === 'left' ? { left: arm, right: REST } : { left: REST, right: arm }
+    }
     default: return POSE_ARMS[pose]
   }
 }
 
 /** お手本の動き、お試しモード、自動テストで使う、作り物の姿勢データ。 */
-export function syntheticFrame(pose: DemoPose, time = 0): PoseFrame {
+export function syntheticFrame(pose: DemoPose, time = 0, hand: Hand = 'both'): PoseFrame {
   const landmarks: Point[] = Array.from({ length: 33 }, () => ({ x: 0.5, y: 0.5, visibility: 1 }))
   const put = (index: number, x: number, y: number) => {
     landmarks[index] = { x: x / ASPECT, y, visibility: 1 }
   }
-  const arms = armsAt(pose, time)
+  const arms = armsAt(pose, time, hand)
   const y = 0.5
   put(0, ASPECT / 2, y - 0.62 * SHOULDER_WIDTH)
   const sides = [

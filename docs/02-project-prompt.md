@@ -49,6 +49,8 @@ Webカメラの前で体を動かすと、画面の中の分身が同じよう�
 ├─ /prepare       準備（安全の確認 → カメラの説明 → 立ち位置 → 腕の範囲の測定）
 ├─ /play          プレイ（画面全体の庭、分身、進み具合。お手本は始まる前と迷ったときだけ）
 ├─ /result        結果（完成した花畑、ほめる言葉、もう一度／おわる）
+├─ /games         作ったゲームの一覧（はじめる、直す、消す）
+│   └─ /games/new ゲームを作る（使う手、動きと回数、時間、休憩、名前）
 ├─ /poses         動きの一覧（一つだけ選んで遊ぶ）
 ├─ /garden        花畑カレンダー（遊んだ日の記録）
 ├─ /settings      設定（音量、キープ時間、休憩の長さ、文字の大きさ）
@@ -100,7 +102,8 @@ Webカメラの前で体を動かすと、画面の中の分身が同じよう�
 |---|---|
 | `profiles` | `id`（auth.usersのid）, `display_name`, `created_at` |
 | `user_settings` | `user_id`, `volume`, `hold_seconds`, `rest_seconds`, `text_size` |
-| `play_sessions` | `id`, `user_id`, `started_at`, `finished_at` |
+| `custom_games` | `id`, `user_id`, `name`, `hand`, `items`(jsonb), `rounds`, `rest_seconds`, `updated_at` |
+| `play_sessions` | `id`, `user_id`, `game_id`, `started_at`, `finished_at` |
 | `pose_results` | `id`, `session_id`, `pose_id`, `achieved`, `hold_ms` |
 
 - 全テーブルでRow Level Securityを有効にし、本人の記録だけを読み書きできるようにする。

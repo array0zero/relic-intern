@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { measure, type PoseFrame } from '@/pose/classifier'
 import { syntheticFrame, type DemoPose } from '@/pose/synthetic'
-import type { Side } from '@/game/tracker'
+import type { Hand, Side } from '@/types'
 
 // 絵の座標は 300×320。鏡のように向き合って見るため、本人の右手を画面の右側に描く。
 export const SHOULDER_Y = 132
@@ -84,7 +84,7 @@ export function Figure({ arms }: { arms: Arms }) {
 }
 
 /** お手本の絵。動く遊びでは、くり返し動く。 */
-export function PoseGuide({ pose, className }: { pose: DemoPose; className?: string }) {
+export function PoseGuide({ pose, hand = 'both', className }: { pose: DemoPose; hand?: Hand; className?: string }) {
   const [time, setTime] = useState(0)
   const animated = pose === 'sunrise' || pose === 'watering' || pose === 'wave'
 
@@ -97,7 +97,7 @@ export function PoseGuide({ pose, className }: { pose: DemoPose; className?: str
 
   return (
     <svg viewBox="0 0 300 320" className={className} aria-hidden="true">
-      <Figure arms={armsFromFrame(syntheticFrame(pose, time)) ?? RESTING_ARMS} />
+      <Figure arms={armsFromFrame(syntheticFrame(pose, time, hand)) ?? RESTING_ARMS} />
     </svg>
   )
 }

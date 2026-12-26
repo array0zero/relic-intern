@@ -3,14 +3,9 @@ import {
   type Arm, type BodyMeasure, type Calibration, type PoseFrame,
 } from '@/pose/classifier'
 import { isMotion } from '@/pose/activities'
-import type { ActivityId, MotionId } from '@/types'
+import type { ActivityId, Hand, MotionId, Side } from '@/types'
 
-export type Side = 'left' | 'right'
-const SIDES: Side[] = ['left', 'right']
-
-export const SUNRISE_TIMES = 3
-export const WATERING_TIMES = 6
-export const WAVE_TIMES = 8
+export const sidesOf = (hand: Hand): Side[] => (hand === 'both' ? ['left', 'right'] : [hand])
 
 /** 手を上げきるまでにかかる最短の時間。急いで上げても、太陽は早く昇らない。 */
 const RAISE_MS = 1200
@@ -55,33 +50,36 @@ const HIDDEN = '手が映るように、少し離れましょう'
 export interface TrackContext {
   frame: PoseFrame | null
   calibration: Calibration
-  holdMs: number
+  hand: Hand
+  /** 動く遊びでは回数、止まるポーズでは続ける秒数 */
+  amount: number
 }
 
 export function track(id: ActivityId, tracker: Tracker, dt: number, context: TrackContext): Tracker {
-  const { frame, calibration } = context
+  const { frame } = context
   if (!isMotion(id)) return trackPose(id, tracker, dt, context)
 
   if (!frame?.landmarks) return { ...tracker, status: 'absent', hint: 'カメラの前に座りましょう' }
   const body = measure(frame)
   if (!body) return { ...tracker, status: 'unclear', hint: '両方の肩が映るように座りましょう' }
-  return MOTION_TRACKERS[id](tracker, body, dt, calibration)
+  return MOTION_TRACKERS[id](tracker, body, dt, context)
 }
 
 function trackPose(id: Exclude<ActivityId, MotionId>, tracker: Tracker, dt: number, context: TrackContext): Tracker {
   const reading = context.frame
     ? readPose(id, context.frame, context.calibration)
     : { status: 'absent' as const, hint: 'カメラの前に座りましょう' }
+  const goalMs = context.amount * 1000
   const matched = reading.status === 'match'
   const missMs = matched ? 0 : tracker.missMs + dt
   const holdMs = matched
-    ? Math.min(context.holdMs, tracker.holdMs + dt)
+    ? Math.min(goalMs, tracker.holdMs + dt)
     : missMs > GRACE_MS ? Math.max(0, tracker.holdMs - dt / 2) : tracker.holdMs
   return {
     ...tracker,
     holdMs,
     missMs,
-    progress: holdMs / context.holdMs,
+    progress: holdMs / goalMs,
     status: reading.status === 'match' ? 'good' : reading.status,
     hint: reading.status === 'match' ? 'そのまま、そのまま' : reading.hint,
   }
@@ -107,12 +105,13 @@ function readArm(arm: Arm, maxHeight: number): ArmState {
   }
 }
 
-type MotionTracker = (tracker: Tracker, body: BodyMeasure, dt: number, calibration: Calibration) => Tracker
+type MotionTracker = (tracker: Tracker, body: BodyMeasure, dt: number, context: TrackContext) => Tracker
 
-const sunrise: MotionTracker = (tracker, body, dt, calibration) => {
+const sunrise: MotionTracker = (tracker, body, dt, { calibration, hand, amount }) => {
   // 測定でほとんど動かなかった手は数えず、動くほうの手だけで遊べるようにする。
-  const movable = SIDES.filter((side) => calibration[side] > -0.9)
-  const arms = (movable.length > 0 ? movable : SIDES).map((side) => readArm(body[side], calibration[side]))
+  const sides = sidesOf(hand)
+  const movable = sides.filter((side) => calibration[side] > -0.9)
+  const arms = (movable.length > 0 ? movable : sides).map((side) => readArm(body[side], calibration[side]))
 
   if (arms.some((arm) => arm.hidden)) return { ...tracker, status: 'unclear', hint: HIDDEN }
   const ready = tracker.lowered.left || arms.every((arm) => arm.down)
@@ -127,28 +126,29 @@ const sunrise: MotionTracker = (tracker, body, dt, calibration) => {
     count,
     lift: reached ? 0 : lift,
     lowered: { left: !reached, right: !reached },
-    progress: Math.min(1, (count + (reached ? 0 : lift)) / SUNRISE_TIMES),
+    progress: Math.min(1, (count + (reached ? 0 : lift)) / amount),
     status: lift > 0.4 ? 'good' : 'adjust',
-    hint: reached ? 'ゆっくり手をおろしましょう' : lift > 0.4 ? 'その調子で、ゆっくり上へ' : '両手をゆっくり上へ',
+    hint: reached ? 'ゆっくり手をおろしましょう' : lift > 0.4 ? 'その調子で、ゆっくり上へ' : 'ゆっくり上へ',
   }
 }
 
-const watering: MotionTracker = (tracker, body, _dt, calibration) => {
+const watering: MotionTracker = (tracker, body, _dt, { calibration, hand, amount }) => {
+  const sides = sidesOf(hand)
   const arms = {
     left: readArm(body.left, calibration.left),
     right: readArm(body.right, calibration.right),
   }
-  if (arms.left.hidden || arms.right.hidden) return { ...tracker, status: 'unclear', hint: HIDDEN }
+  if (sides.some((side) => arms[side].hidden)) return { ...tracker, status: 'unclear', hint: HIDDEN }
 
   const lowered = {
     left: tracker.lowered.left || arms.left.down,
     right: tracker.lowered.right || arms.right.down,
   }
-  if (arms.left.up && arms.right.up) {
+  if (sides.every((side) => arms[side].up) && sides.length > 1) {
     return { ...tracker, lowered, status: 'adjust', hint: '片手ずつ上げましょう' }
   }
   // 交代は促すだけにする。片手しか動かせない人は、同じ手で続けてもよい。
-  const side = SIDES.find((s) => arms[s].up && lowered[s])
+  const side = sides.find((s) => arms[s].up && lowered[s])
   const watered = side ? [...tracker.watered, side] : tracker.watered
   if (side) lowered[side] = false
   const last = watered.at(-1)
@@ -157,16 +157,16 @@ const watering: MotionTracker = (tracker, body, _dt, calibration) => {
     lowered,
     watered,
     count: watered.length,
-    progress: Math.min(1, watered.length / WATERING_TIMES),
-    status: arms.left.up || arms.right.up ? 'good' : 'adjust',
-    hint: !last ? 'どちらかの手を上げましょう' : last === 'left' ? 'つぎは右手です' : 'つぎは左手です',
+    progress: Math.min(1, watered.length / amount),
+    status: sides.some((s) => arms[s].up) ? 'good' : 'adjust',
+    hint: sides.length === 1 ? (lowered[sides[0]] ? 'ゆっくり上へ' : 'ゆっくり手をおろしましょう') : !last ? 'どちらかの手を上げましょう' : last === 'left' ? 'つぎは右手です' : 'つぎは左手です',
   }
 }
 
-const wave: MotionTracker = (tracker, body) => {
+const wave: MotionTracker = (tracker, body, _dt, { hand, amount }) => {
   let count = tracker.count
   const swing: Tracker['swing'] = {}
-  for (const side of SIDES) {
+  for (const side of sidesOf(hand)) {
     const arm = body[side]
     if (!arm.visible || arm.height < WAVE_HEIGHT) continue
     const x = arm.outward
@@ -187,7 +187,7 @@ const wave: MotionTracker = (tracker, body) => {
     ...tracker,
     count,
     swing,
-    progress: Math.min(1, count / WAVE_TIMES),
+    progress: Math.min(1, count / amount),
     status: raised ? 'good' : 'adjust',
     hint: raised ? 'ゆっくり、大きくふりましょう' : '手を胸より上に出しましょう',
   }

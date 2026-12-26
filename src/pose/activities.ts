@@ -1,4 +1,4 @@
-import type { ActivityId, MotionId, PoseId } from '@/types'
+import type { ActivityId, Hand, MotionId, PoseId } from '@/types'
 
 export interface Activity {
   id: ActivityId
@@ -32,9 +32,24 @@ export function isMotion(id: ActivityId): id is MotionId {
   return MOTIONS.some((motion) => motion.id === id)
 }
 
-/** URLの ?play=wave,both_up を読む。指定がなければ、動く遊びを全部。 */
-export function parseActivities(value: string | null): Activity[] {
-  const ids = value?.split(',') ?? []
-  const selected = ALL.filter((activity) => ids.includes(activity.id))
-  return selected.length > 0 ? selected : MOTIONS
+/** 使う手に合わせて、指示の言葉を変える。 */
+export function getActivity(id: ActivityId, hand: Hand = 'both'): Activity {
+  const activity = ALL.find((a) => a.id === id)!
+  if (hand === 'both') return activity
+  const name = HAND_NAMES[hand]
+  switch (id) {
+    case 'sunrise': return { ...activity, instruction: `${name}をゆっくり上げましょう` }
+    case 'watering': return { ...activity, instruction: `${name}を上げて水をやりましょう` }
+    case 'wave': return { ...activity, instruction: `${name}を左右にふりましょう`, tip: 'ゆっくりで大丈夫です' }
+    default: return activity
+  }
+}
+
+export const HAND_NAMES: Record<Hand, string> = { both: '両手', right: '右手', left: '左手' }
+
+/** その手だけでできる遊び */
+export function activitiesFor(hand: Hand): Activity[] {
+  if (hand === 'both') return ALL
+  const pose = hand === 'right' ? 'right_up' : 'left_up'
+  return [...MOTIONS.map((motion) => motion.id), pose as ActivityId].map((id) => getActivity(id, hand))
 }

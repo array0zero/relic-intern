@@ -34,12 +34,14 @@ React / TypeScript / Vite / Tailwind CSS / shadcn/ui形式の部品 / React Rout
 | `/prepare` | 準備（安全の確認 → カメラ → 位置 → 腕の高さの測定） |
 | `/play` | プレイ |
 | `/result` | 結果 |
+| `/games` | 作ったゲームの一覧 |
+| `/games/new`・`/games/:id` | ゲームを作る・直す（使う手、動きと回数、時間、休憩、名前） |
 | `/poses` | 動きの一覧（一つだけ選んで遊ぶ） |
 | `/garden` | 花畑カレンダー |
 | `/settings` | 設定 |
 | `/login` | ログイン（見た目のみ） |
 
-`?mode=demo` でカメラなしのお試し、`?play=wave,both_up` で遊びを絞れます。
+`?mode=demo` でカメラなしのお試し、`?play=wave,both_up` で遊びを絞れます。`?game=<id>` で作ったゲームを開きます。
 
 ## 遊び
 
@@ -52,12 +54,13 @@ React / TypeScript / Vite / Tailwind CSS / shadcn/ui形式の部品 / React Rout
 - `src/game/tracker.ts`：動く遊びの判定。回数やしきい値の調整はここ
 - `src/pose/cameraSource.ts`：カメラとMediaPipe
 - `src/game/engine.ts`：ゲームの進行
+- `src/game/plan.ts`：作ったゲームを遊ぶ順番に展開し、時間の目安を計算する
 - `src/components/GardenStage.tsx`・`Avatar.tsx`：プレイ中の庭と分身
 - `src/repositories/`：保存先。Supabase版は `types.ts` のインターフェースを実装し、`index.ts` で差し替える
 - `public/models/`：[MediaPipe](https://ai.google.dev/edge/mediapipe/solutions/vision/pose_landmarker)の姿勢推定モデル（lite版）
 
 ## データの扱い
 
-カメラの映像と骨格の座標は、端末の中だけで処理し、保存も送信もしません。残すのは、遊んだ日時、ポーズごとの結果、設定だけです（localStorage）。
+カメラの映像と骨格の座標は、端末の中だけで処理し、保存も送信もしません。残すのは、遊んだ日時と結果、作ったゲーム（名前を含む）、設定だけです（localStorage）。
 
 企画書は [docs/](docs/) にあります。

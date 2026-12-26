@@ -6,6 +6,8 @@ import { createRoot } from 'react-dom/client'
 import { createBrowserRouter, Navigate, RouterProvider } from 'react-router-dom'
 import { AppLayout } from '@/components/AppLayout'
 import { GardenPage } from '@/pages/GardenPage'
+import { GameEditorPage } from '@/pages/GameEditorPage'
+import { GamesPage } from '@/pages/GamesPage'
 import { HomePage } from '@/pages/HomePage'
 import { LoginPage } from '@/pages/LoginPage'
 import { PlayPage } from '@/pages/PlayPage'
@@ -22,6 +24,9 @@ const router = createBrowserRouter([
     children: [
       { path: '/', element: <HomePage /> },
       { path: '/poses', element: <PosesPage /> },
+      { path: '/games', element: <GamesPage /> },
+      { path: '/games/new', element: <GameEditorPage key="new" /> },
+      { path: '/games/:id', element: <GameEditorPage key="edit" /> },
       { path: '/garden', element: <GardenPage /> },
       { path: '/settings', element: <SettingsPage /> },
       { path: '/login', element: <LoginPage /> },

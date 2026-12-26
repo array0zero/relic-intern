@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import type { Side } from '@/game/tracker'
 import type { PoseSource } from '@/pose/source'
+import type { Side } from '@/types'
 import { armsFromFrame, Figure, RESTING_ARMS, SHOULDER_Y, type Arms, type Joint } from './Figure'
 
-const SIDES: Side[] = ['left', 'right']
 /** これより長く姿勢が取れなければ、手をひざに戻す */
 const STALE_MS = 800
 
@@ -17,7 +16,7 @@ function blendArms(from: Arms, to: Arms, t: number): Arms {
 }
 
 /** 自分の腕と同じように動く分身。 */
-export function Avatar({ source, wateringCan }: { source: PoseSource; wateringCan: boolean }) {
+export function Avatar({ source, cans }: { source: PoseSource; cans: Side[] }) {
   const [arms, setArms] = useState(RESTING_ARMS)
   const target = useRef({ arms: RESTING_ARMS, time: 0 })
 
@@ -47,10 +46,9 @@ export function Avatar({ source, wateringCan }: { source: PoseSource; wateringCa
   return (
     <g>
       <Figure arms={arms} />
-      {wateringCan &&
-        SIDES.map((side) => (
-          <WateringCan key={side} side={side} at={arms[side].wrist} pouring={arms[side].wrist[1] < SHOULDER_Y - 20} />
-        ))}
+      {cans.map((side) => (
+        <WateringCan key={side} side={side} at={arms[side].wrist} pouring={arms[side].wrist[1] < SHOULDER_Y - 20} />
+      ))}
     </g>
   )
 }

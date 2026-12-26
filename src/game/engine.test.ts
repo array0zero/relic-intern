@@ -2,10 +2,12 @@ import { describe, expect, it } from 'vitest'
 import { DEFAULT_CALIBRATION, type PoseFrame } from '@/pose/classifier'
 import { syntheticFrame, type DemoPose } from '@/pose/synthetic'
 import type { ActivityId } from '@/types'
+import { DEFAULT_AMOUNTS } from './plan'
 import { initialState, skip, step, type GameConfig, type GameState } from './engine'
 
-const configFor = (...activities: ActivityId[]): GameConfig => ({
-  activities, calibration: DEFAULT_CALIBRATION, holdMs: 2000, restMs: 3000,
+const configFor = (...ids: ActivityId[]): GameConfig => ({
+  items: ids.map((activityId) => ({ activityId, amount: DEFAULT_AMOUNTS[activityId] })),
+  hand: 'both', calibration: DEFAULT_CALIBRATION, restMs: 3000,
 })
 const active: GameState = { ...initialState, phase: 'active' }
 
@@ -81,6 +83,24 @@ describe('動く遊び', () => {
       return frame
     }
     expect(run(active, 10000, jitter, configFor('wave')).tracker.count).toBe(0)
+  })
+})
+
+describe('使う手と回数', () => {
+  const oneHand = (id: ActivityId, amount: number): GameConfig => ({
+    ...configFor(id), hand: 'right', items: [{ activityId: id, amount }],
+  })
+
+  it.each(['sunrise', 'watering', 'wave'] as const)('%s は、右手だけの動きで完了し、左手だけでは進まない', (id) => {
+    const config = oneHand(id, 2)
+    expect(run(active, 15000, (t) => syntheticFrame(id, t, 'right'), config).results[0]?.achieved).toBe(true)
+    expect(run(active, 15000, (t) => syntheticFrame(id, t, 'left'), config).tracker.count).toBe(0)
+  })
+
+  it('決めた回数で終わる', () => {
+    const config = { ...configFor('sunrise'), items: [{ activityId: 'sunrise' as const, amount: 5 }] }
+    const state = run(active, 40000, moving('sunrise'), config)
+    expect(state.done[0].count).toBe(5)
   })
 })
 
