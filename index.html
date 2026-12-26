@@ -2,6 +2,9 @@
 <html lang="ja">
   <head>
     <meta charset="UTF-8" />
+    <!-- 外部への通信を禁止する。MediaPipeが利用状況をGoogleへ送るのを止めるため。
+         Supabaseなどを使うときは、その接続先だけをconnect-srcに足す。 -->
+    <meta http-equiv="Content-Security-Policy" content="connect-src 'self'" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#2F6B4F" />
     <meta name="description" content="椅子に座ったまま体を動かすと、画面の庭が育つゲームです。" />
