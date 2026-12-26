@@ -1,1 +1,56 @@
-# relic-intern
+# ポーズ日和
+
+椅子に座ったままWebカメラの前でポーズをとると、画面に花が咲く体感型ゲームです。デイサービスや老人ホームなどの施設で、一人ずつ交代して遊ぶことを想定しています。
+
+> 試作版です。医療・リハビリの効果をうたうものではありません。施設の実環境では未検証です。
+
+## 起動
+
+Node.js 22.12以上が必要です。
+
+```bash
+npm install
+```
+
+```bash
+npm run dev
+```
+
+表示された `http://localhost:5173` を開きます。カメラは `localhost` か `https://` のページでしか使えません。
+
+```bash
+npm test
+```
+
+## 技術スタック
+
+React / TypeScript / Vite / Tailwind CSS / shadcn/ui形式の部品 / React Router / MediaPipe Pose Landmarker
+
+## サイトマップ
+
+| パス | 画面 |
+|---|---|
+| `/` | ホーム（今日の花畑） |
+| `/prepare` | 準備（安全の確認 → カメラ → 位置 → 腕の高さの測定） |
+| `/play` | プレイ |
+| `/result` | 結果 |
+| `/poses` | ポーズ一覧・練習 |
+| `/garden` | 花畑カレンダー |
+| `/settings` | 設定 |
+| `/login` | ログイン（見た目のみ） |
+
+`?mode=demo` でカメラなしのお試し、`?poses=right_up,left_up` でポーズを絞れます。
+
+## 構成
+
+- `src/pose/classifier.ts`：ポーズの判定。しきい値の調整はここ
+- `src/pose/cameraSource.ts`：カメラとMediaPipe
+- `src/game/engine.ts`：ゲームの進行
+- `src/repositories/`：保存先。Supabase版は `types.ts` のインターフェースを実装し、`index.ts` で差し替える
+- `public/models/`：[MediaPipe](https://ai.google.dev/edge/mediapipe/solutions/vision/pose_landmarker)の姿勢推定モデル（lite版）
+
+## データの扱い
+
+カメラの映像と骨格の座標は、端末の中だけで処理し、保存も送信もしません。残すのは、遊んだ日時、ポーズごとの結果、設定だけです（localStorage）。
+
+企画書は [docs/](docs/) にあります。

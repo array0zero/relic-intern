@@ -1,0 +1,60 @@
+@import 'tailwindcss';
+
+:root {
+  --background: #fffbf2;
+  --foreground: #3b2f2a;
+  --card: #ffffff;
+  --primary: #2f6b4f;
+  --primary-foreground: #ffffff;
+  --secondary: #e6efe2;
+  --secondary-foreground: #234f3b;
+  --muted-foreground: #66574f;
+  --border: #d9cdb8;
+  --input: #8a7a6c;
+  --ring: #1d5fa8;
+  --sakura: #f2a7b5;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-sakura: var(--sakura);
+  --font-sans: 'BIZ UDPGothic', 'Hiragino Sans', 'Yu Gothic UI', sans-serif;
+  --animate-bloom: bloom 0.9s ease-out both;
+}
+
+@keyframes bloom {
+  from { transform: scale(0.3); opacity: 0; }
+  to { transform: scale(1); opacity: 1; }
+}
+
+@layer base {
+  /* 本文を20px以上にする。余白もremで一緒に広がる。 */
+  html { font-size: 20px; }
+  html[data-text-size='large'] { font-size: 24px; }
+  body {
+    background: var(--background);
+    color: var(--foreground);
+    font-family: var(--font-sans);
+    line-height: 1.7;
+    line-break: strict;
+  }
+  h1, h2, h3 { font-weight: 700; line-height: 1.35; text-wrap: balance; word-break: auto-phrase; }
+  p, li, button, a { word-break: auto-phrase; text-wrap: pretty; }
+  button, a { touch-action: manipulation; }
+  button:not(:disabled) { cursor: pointer; }
+  :focus-visible { outline: 4px solid var(--ring); outline-offset: 3px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
